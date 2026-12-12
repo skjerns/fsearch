@@ -27,6 +27,9 @@ each feature are on `master`.
 |---|---|
 | `src/fsearch_tray.c` / `.h` | AppIndicator tray icon + context menu (~113 lines) |
 | `src/fsearch_monitor.c` / `.h` | inotify real-time index monitor, event batching/coalescing (~868 lines) |
+| `src/fsearch_profile.c` / `.h` | search profiles: include/exclude path rules (0.3 fork, core sources) |
+| `src/fsearch_profile_preferences_widget.c` / `.h` | "Profiles" preferences tab, built in code (0.3 fork, UI sources) |
+| `src/tests/test_profile.c` | unit tests for profile matching and the query integration |
 
 Both are added to `src/meson.build` (`libfsearch_sources`).
 
@@ -176,6 +179,29 @@ Commit: `993fc8c`
 `action_about_activated` (`src/fsearch.c` `~line 474`) appends
 `\nBuilt: <__DATE__> <__TIME__>` to the version string so the running binary can be
 identified. (Reflects when `fsearch.c` was compiled.)
+
+---
+
+## 13. Search profiles (Shift+Tab), 0.3 fork
+
+Display-time restriction of the results to (or away from) some folders, e.g. "user" = only `~/Nextcloud`,
+"extended" = everything except `~/.cache` and `*/node_modules/*`, "all" = no rules. The index is shared, profiles
+only filter what is shown.
+
+- `FsearchProfile` (`src/fsearch_profile.c`): name + include/exclude rules. A rule is a folder (prefix match on
+  whole path components, `~` expanded) or, if it contains `*`/`?`, a `GPatternSpec` glob on the full path. Shown if
+  it matches any include (or there are none) and no exclude.
+- `FsearchQuery` gets a `profile` field + `fsearch_query_set_profile()` (kept out of `fsearch_query_new()` to stay
+  close to upstream). `fsearch_query_match()` checks it *after* the normal query (it needs the full path), and
+  `fsearch_query_matches_everything()` returns false when a profile has rules, so empty queries don't take the
+  match-all shortcut.
+- Config: `GPtrArray *profiles` in `FsearchConfig`, `[Profiles]` group with `profile_N_name`,
+  `profile_N_include`, `profile_N_exclude` (string lists, N from 1). Compared in `config_cmp` (search change).
+- Window (`src/fsearch_window.c`): `active_profile_name` (falls back to the first = default profile),
+  `profile_button` left of the search entry (shows the name, click cycles), window `key-press-event` handler
+  turns Shift+Tab (`GDK_KEY_ISO_Left_Tab`) into "next profile" when at least two profiles exist.
+- Preferences: "Profiles" notebook page (`fsearch_profile_preferences_widget`): list with add/remove/up/down
+  (order = cycle order, first = default), name entry, one rule per line text views with "Add Folder…".
 
 ---
 

@@ -25,6 +25,7 @@
 #include "fsearch_database_exclude_manager.h"
 #include "fsearch_database_include_manager.h"
 #include "fsearch_filter_manager.h"
+#include "fsearch_profile.h"
 
 typedef struct _FsearchConfig FsearchConfig;
 
@@ -112,6 +113,9 @@ struct _FsearchConfig {
     uint32_t modified_column_pos;
 
     FsearchFilterManager *filters;
+
+    // Fork: search profiles (FsearchProfile*), cycled with Shift+Tab; the first one is the default
+    GPtrArray *profiles;
 
     FsearchDatabaseIncludeManager *includes;
     FsearchDatabaseExcludeManager *excludes;

@@ -63,10 +63,20 @@ static void
 fsearch_query_free(FsearchQuery *query) {
     g_clear_pointer(&query->query_id, free);
     g_clear_pointer(&query->filter, fsearch_filter_unref);
+    g_clear_pointer(&query->profile, fsearch_profile_unref);
     g_clear_pointer(&query->search_term, free);
     g_clear_pointer(&query->query_tree, fsearch_query_node_tree_free);
     g_clear_pointer(&query->filter_tree, fsearch_query_node_tree_free);
     g_clear_pointer(&query, free);
+}
+
+void
+fsearch_query_set_profile(FsearchQuery *query, FsearchProfile *profile) {
+    g_return_if_fail(query);
+    g_clear_pointer(&query->profile, fsearch_profile_unref);
+    if (profile && !fsearch_profile_matches_everything(profile)) {
+        query->profile = fsearch_profile_ref(profile);
+    }
 }
 
 FsearchQuery *
@@ -90,6 +100,9 @@ fsearch_query_unref(FsearchQuery *query) {
 
 bool
 fsearch_query_matches_everything(FsearchQuery *query) {
+    if (query->profile) {
+        return false;
+    }
     const bool empty_query = fsearch_string_is_empty(query->search_term);
     if (empty_query && (!query->filter || !query->filter->query || fsearch_string_is_empty(query->filter->query))) {
         return true;
@@ -217,5 +230,10 @@ fsearch_query_match(FsearchQuery *query, FsearchQueryMatchData *match_data) {
         return false;
     }
 
-    return matches(token, entry, match_data, type);
+    if (!matches(token, entry, match_data, type)) {
+        return false;
+    }
+    // Checked last: it needs the full path, which is comparatively expensive to build
+    return !query->profile
+        || fsearch_profile_match_path(query->profile, fsearch_query_match_data_get_path_str(match_data));
 }

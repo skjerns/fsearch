@@ -47,6 +47,7 @@ arrives asynchronously and KDE disables `gtk-entry-select-on-focus`.
 - `fsearch_query_{lexer,parser,node,matchers}.c` — query language.
 - `fsearch_database_*.c`, `fsearch_folder_monitor_*.c` — index, scanning, inotify/fanotify monitoring.
 - `fsearch_tray.c` — fork-only AppIndicator tray icon.
+- `fsearch_profile.c`, `fsearch_profile_preferences_widget.c` — fork-only search profiles and their prefs tab.
 
 Style: 4-space indent, 120 columns (`.editorconfig`), GLib/GTK conventions, `GDK_EVENT_STOP/PROPAGATE`.
 
@@ -63,4 +64,7 @@ Style: 4-space indent, 120 columns (`.editorconfig`), GLib/GTK conventions, `GDK
 - Drag & drop of (multi-)selected results out as `text/uri-list`, started manually from the list view's
   drag gesture after the drag threshold (not `gtk_drag_source_set`, which hijacked column resizing).
 - Context menu: "Open with <default text editor>" and "Copy Filepath".
+- Search profiles: display-time include/exclude path rules on top of the shared index (`fsearch_profile.c`,
+  `FsearchQuery::profile`), edited in a "Profiles" preferences tab; Shift+Tab or the button left of the search
+  entry cycles them, the first one is the default.
 - Folder monitoring defaults to ON for indexed folders; build timestamp in About.

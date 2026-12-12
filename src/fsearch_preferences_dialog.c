@@ -4,6 +4,7 @@
 #include "fsearch_database_preferences_widget.h"
 #include "fsearch_filter_manager.h"
 #include "fsearch_filter_preferences_widget.h"
+#include "fsearch_profile_preferences_widget.h"
 
 #include <gdk/gdkevents.h>
 #include <glib-object.h>
@@ -25,6 +26,7 @@ struct _FsearchPreferencesDialog {
 
     FsearchFilterPreferencesWidget *filter_pref_widget;
     FsearchDatabasePreferencesWidget *database_pref_widget;
+    FsearchProfilePreferencesWidget *profile_pref_widget;
 
     guint help_reset_timeout_id;
 
@@ -159,6 +161,9 @@ update_config(FsearchPreferencesDialog *self) {
 
     g_clear_object(&self->config->excludes);
     self->config->excludes = fsearch_database_preferences_widget_get_exclude_manager(self->database_pref_widget);
+
+    g_clear_pointer(&self->config->profiles, g_ptr_array_unref);
+    self->config->profiles = fsearch_profile_preferences_widget_get_profiles(self->profile_pref_widget);
 }
 
 static void
@@ -238,6 +243,10 @@ fsearch_preferences_dialog_constructed(GObject *object) {
     gtk_notebook_append_page(self->main_notebook, GTK_WIDGET(self->database_pref_widget), gtk_label_new(_("Database")));
     gtk_widget_show(GTK_WIDGET(self->database_pref_widget));
     fsearch_database_preferences_widget_setup_help(self->database_pref_widget, self);
+
+    self->profile_pref_widget = fsearch_profile_preferences_widget_new(self->config_old->profiles);
+    gtk_notebook_append_page(self->main_notebook, GTK_WIDGET(self->profile_pref_widget), gtk_label_new(_("Profiles")));
+    gtk_widget_show(GTK_WIDGET(self->profile_pref_widget));
 
     gtk_toggle_button_set_active(self->enable_dark_theme_button, self->config_old->enable_dark_theme);
     gtk_toggle_button_set_active(self->show_menubar_button, !self->config_old->show_menubar);

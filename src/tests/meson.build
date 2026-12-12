@@ -1,5 +1,6 @@
 test_array = executable('test_array', 'test_array.c', dependencies : libfsearch_core_dep)
 test_query = executable('test_query', 'test_query.c', dependencies : libfsearch_core_dep)
+test_profile = executable('test_profile', 'test_profile.c', dependencies : libfsearch_core_dep)
 test_size_utils = executable('test_size_utils', 'test_size_utils.c', dependencies : libfsearch_core_dep)
 test_string_utils = executable('test_string_utils', 'test_string_utils.c', dependencies : libfsearch_core_dep)
 test_time_utils = executable('test_time_utils', 'test_time_utils.c', dependencies : libfsearch_core_dep)
@@ -91,6 +92,13 @@ test('test_string_utils',
 )
 test('test_time_utils',
      test_time_utils,
+     env: [
+       'G_TEST_SRCDIR=@0@'.format(meson.current_source_dir()),
+       'G_TEST_BUILDDIR=@0@'.format(meson.current_build_dir()),
+     ],
+)
+test('test_profile',
+     test_profile,
      env: [
        'G_TEST_SRCDIR=@0@'.format(meson.current_source_dir()),
        'G_TEST_BUILDDIR=@0@'.format(meson.current_build_dir()),

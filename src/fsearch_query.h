@@ -23,6 +23,7 @@
 #include <stdbool.h>
 
 #include "fsearch_filter_manager.h"
+#include "fsearch_profile.h"
 #include "fsearch_query_flags.h"
 #include "fsearch_query_match_data.h"
 
@@ -31,6 +32,9 @@ typedef struct FsearchQuery {
 
     FsearchFilter *filter;
     FsearchFilterManager *filters;
+
+    // Fork: display-time restriction of the results to the folders of a search profile (NULL = everything)
+    FsearchProfile *profile;
 
     GNode *query_tree;
     GNode *filter_tree;
@@ -52,6 +56,10 @@ fsearch_query_new(const char *search_term,
                   FsearchFilterManager *filters,
                   FsearchQueryFlags flags,
                   const char *query_id);
+
+// Fork: must be called before the query is handed to the database
+void
+fsearch_query_set_profile(FsearchQuery *query, FsearchProfile *profile);
 
 FsearchQuery *
 fsearch_query_ref(FsearchQuery *query);

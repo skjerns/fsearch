@@ -63,6 +63,10 @@ struct _FsearchApplicationWindow {
 
     char *active_filter_name;
 
+    // Fork: search profiles (display-time path restrictions), cycled with Shift+Tab
+    char *active_profile_name;
+    GtkWidget *profile_button;
+
     FsearchDatabase *db;
     FsearchDatabaseWork *work_search;
     FsearchDatabaseWork *work_sort;
@@ -132,6 +136,78 @@ get_active_filter(FsearchApplicationWindow *win) {
     FsearchConfig *config = fsearch_application_get_config(app);
     const uint32_t active_filter = gtk_combo_box_get_active(GTK_COMBO_BOX(win->filter_combobox));
     return fsearch_filter_manager_get_filter(config->filters, active_filter);
+}
+
+// Returns a new reference to the active search profile, or NULL if no profiles are configured. Falls back to the
+// first (default) profile if the active one no longer exists.
+static FsearchProfile *
+get_active_profile(FsearchApplicationWindow *win) {
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    if (!config->profiles || config->profiles->len == 0) {
+        return NULL;
+    }
+    for (guint i = 0; win->active_profile_name && i < config->profiles->len; i++) {
+        FsearchProfile *profile = g_ptr_array_index(config->profiles, i);
+        if (g_strcmp0(fsearch_profile_get_name(profile), win->active_profile_name) == 0) {
+            return fsearch_profile_ref(profile);
+        }
+    }
+    return fsearch_profile_ref(g_ptr_array_index(config->profiles, 0));
+}
+
+static void
+apply_profile_config(FsearchApplicationWindow *win) {
+    g_autoptr(FsearchProfile) profile = get_active_profile(win);
+    g_clear_pointer(&win->active_profile_name, g_free);
+    if (!profile) {
+        gtk_widget_hide(win->profile_button);
+        return;
+    }
+    win->active_profile_name = g_strdup(fsearch_profile_get_name(profile));
+    gtk_button_set_label(GTK_BUTTON(win->profile_button), win->active_profile_name);
+    gtk_widget_show(win->profile_button);
+}
+
+static void
+cycle_profile(FsearchApplicationWindow *win, int delta) {
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    if (!config->profiles || config->profiles->len < 2) {
+        return;
+    }
+    g_autoptr(FsearchProfile) active = get_active_profile(win);
+    guint idx = 0;
+    g_ptr_array_find(config->profiles, active, &idx);
+    const guint n = config->profiles->len;
+    idx = (idx + n + (delta % (int)n)) % n;
+
+    g_free(win->active_profile_name);
+    win->active_profile_name = g_strdup(fsearch_profile_get_name(g_ptr_array_index(config->profiles, idx)));
+    apply_profile_config(win);
+    perform_search(win);
+}
+
+static void
+on_profile_button_clicked(GtkButton *button, gpointer user_data) {
+    cycle_profile(FSEARCH_APPLICATION_WINDOW(user_data), 1);
+}
+
+static gboolean
+on_window_key_press_event(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(widget);
+    guint keyval = 0;
+    GdkModifierType state = 0;
+    gdk_event_get_keyval(event, &keyval);
+    gdk_event_get_state(event, &state);
+    // Shift+Tab switches to the next search profile instead of moving the focus backwards. With fewer than two
+    // profiles there's nothing to switch, so the key keeps its default behaviour.
+    if (keyval == GDK_KEY_ISO_Left_Tab && (state & gtk_accelerator_get_default_mod_mask()) == GDK_SHIFT_MASK) {
+        FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+        if (config->profiles && config->profiles->len >= 2) {
+            cycle_profile(win, 1);
+            return GDK_EVENT_STOP;
+        }
+    }
+    return GDK_EVENT_PROPAGATE;
 }
 
 static FsearchQueryFlags
@@ -337,6 +413,7 @@ apply_filter_config(FsearchApplicationWindow *win) {
     g_signal_handlers_unblock_by_func(win->filter_combobox, on_filter_combobox_changed, win);
     gtk_combo_box_set_active(GTK_COMBO_BOX(win->filter_combobox), (int32_t)active_filter);
 
+    apply_profile_config(win);
     perform_search(win);
 }
 
@@ -392,6 +469,7 @@ fsearch_application_window_finalize(GObject *object) {
         self->apply_overlay_timeout_id = 0;
     }
     g_clear_pointer(&self->active_filter_name, free);
+    g_clear_pointer(&self->active_profile_name, g_free);
     g_clear_pointer(&self->result_view, fsearch_result_view_free);
     g_clear_pointer(&self->work_search, fsearch_database_work_unref);
     g_clear_pointer(&self->work_sort, fsearch_database_work_unref);
@@ -586,6 +664,8 @@ perform_search(FsearchApplicationWindow *win) {
     FsearchFilter *filter = get_active_filter(win);
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
     g_autoptr(FsearchQuery) query = fsearch_query_new(text, filter, config->filters, get_query_flags(), "test");
+    g_autoptr(FsearchProfile) profile = get_active_profile(win);
+    fsearch_query_set_profile(query, profile);
     if (win->work_search) {
         fsearch_database_work_cancel(win->work_search);
     }
@@ -1021,6 +1101,19 @@ fsearch_application_window_init(FsearchApplicationWindow *self) {
     fsearch_window_actions_init(self);
     fsearch_application_window_init_listview(self);
     fsearch_application_window_init_overlays(self);
+
+    // Search profile indicator, left of the search entry; clicking it switches to the next profile (like Shift+Tab)
+    self->profile_button = gtk_button_new_with_label("");
+    gtk_widget_set_can_focus(self->profile_button, FALSE);
+    gtk_widget_set_valign(self->profile_button, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_end(self->profile_button, 6);
+    gtk_widget_set_tooltip_text(self->profile_button, _("Search profile (Shift+Tab to switch)"));
+    gtk_widget_set_no_show_all(self->profile_button, TRUE);
+    g_signal_connect(self->profile_button, "clicked", G_CALLBACK(on_profile_button_clicked), self);
+    gtk_box_pack_start(GTK_BOX(self->headerbar_box), self->profile_button, FALSE, FALSE, 0);
+    gtk_box_reorder_child(GTK_BOX(self->headerbar_box), self->profile_button, 0);
+
+    g_signal_connect(self, "key-press-event", G_CALLBACK(on_window_key_press_event), NULL);
 
     // Connected after GTK's default focus-in handler so our select-all (when
     // armed by focus_search_entry) wins over the desktop's cursor placement.

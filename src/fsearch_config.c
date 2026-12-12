@@ -599,6 +599,44 @@ config_has_legacy_excludes(GKeyFile *key_file) {
     return g_key_file_has_key(key_file, "Database", "exclude_location_1", NULL);
 }
 
+#define PROFILES_GROUP "Profiles"
+
+static GPtrArray *
+config_load_profiles(GKeyFile *key_file) {
+    GPtrArray *profiles = fsearch_profiles_new();
+    for (uint32_t i = 1;; i++) {
+        g_autofree char *name_key = g_strdup_printf("profile_%u_name", i);
+        g_autofree char *include_key = g_strdup_printf("profile_%u_include", i);
+        g_autofree char *exclude_key = g_strdup_printf("profile_%u_exclude", i);
+
+        g_autofree char *name = g_key_file_get_string(key_file, PROFILES_GROUP, name_key, NULL);
+        if (!name) {
+            break;
+        }
+        g_auto(GStrv) includes = g_key_file_get_string_list(key_file, PROFILES_GROUP, include_key, NULL, NULL);
+        g_auto(GStrv) excludes = g_key_file_get_string_list(key_file, PROFILES_GROUP, exclude_key, NULL, NULL);
+        g_ptr_array_add(profiles,
+                        fsearch_profile_new(name, (const char *const *)includes, (const char *const *)excludes));
+    }
+    return profiles;
+}
+
+static void
+config_save_profiles(GKeyFile *key_file, GPtrArray *profiles) {
+    for (uint32_t i = 0; profiles && i < profiles->len; i++) {
+        FsearchProfile *profile = g_ptr_array_index(profiles, i);
+        g_autofree char *name_key = g_strdup_printf("profile_%u_name", i + 1);
+        g_autofree char *include_key = g_strdup_printf("profile_%u_include", i + 1);
+        g_autofree char *exclude_key = g_strdup_printf("profile_%u_exclude", i + 1);
+
+        const char *const *includes = fsearch_profile_get_includes(profile);
+        const char *const *excludes = fsearch_profile_get_excludes(profile);
+        g_key_file_set_string(key_file, PROFILES_GROUP, name_key, fsearch_profile_get_name(profile));
+        g_key_file_set_string_list(key_file, PROFILES_GROUP, include_key, includes, g_strv_length((GStrv)includes));
+        g_key_file_set_string_list(key_file, PROFILES_GROUP, exclude_key, excludes, g_strv_length((GStrv)excludes));
+    }
+}
+
 bool
 config_load(FsearchConfig *config) {
     g_assert(config != NULL);
@@ -660,6 +698,9 @@ config_load(FsearchConfig *config) {
         // Filters
         config->filters = config_load_filters(key_file);
 
+        // Profiles
+        config->profiles = config_load_profiles(key_file);
+
         result = true;
         debug_message = "[config] loaded in %f ms";
     }
@@ -685,6 +726,7 @@ config_load_default(FsearchConfig *config) {
     CONFIG_DEFAULT_SECTION(SEARCH_SECTION, config);
 
     config->filters = fsearch_filter_manager_new_with_defaults();
+    config->profiles = fsearch_profiles_new();
     config->includes = fsearch_database_include_manager_new_with_defaults();
     config->excludes = fsearch_database_exclude_manager_new_with_defaults();
 
@@ -796,6 +838,9 @@ config_save(FsearchConfig *config) {
     // Filters
     config_save_filters(key_file, config->filters);
 
+    // Profiles
+    config_save_profiles(key_file, config->profiles);
+
     // Includes
     config_save_includes(key_file, config->includes);
 
@@ -836,6 +881,9 @@ config_cmp(FsearchConfig *c1, FsearchConfig *c2) {
     if (!fsearch_filter_manager_cmp(c1->filters, c2->filters)) {
         result.search_config_changed = true;
     }
+    if (!fsearch_profiles_equal(c1->profiles, c2->profiles)) {
+        result.search_config_changed = true;
+    }
     if (c1->highlight_search_terms != c2->highlight_search_terms || c1->show_listview_icons != c2->show_listview_icons
         || c1->single_click_open != c2->single_click_open || c1->enable_list_tooltips != c2->enable_list_tooltips) {
         result.listview_config_changed = true;
@@ -873,6 +921,7 @@ config_copy(FsearchConfig *config) {
     if (config->filters) {
         copy->filters = fsearch_filter_manager_copy(config->filters);
     }
+    copy->profiles = fsearch_profiles_copy(config->profiles);
     return copy;
 }
 
@@ -883,6 +932,7 @@ config_free(FsearchConfig *config) {
     g_clear_pointer(&config->folder_open_cmd, g_free);
     g_clear_pointer(&config->sort_by, g_free);
     g_clear_pointer(&config->filters, fsearch_filter_manager_unref);
+    g_clear_pointer(&config->profiles, g_ptr_array_unref);
     g_clear_object(&config->includes);
     g_clear_object(&config->excludes);
     g_clear_pointer(&config, g_free);
