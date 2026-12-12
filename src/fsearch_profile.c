@@ -12,6 +12,7 @@ typedef struct {
 
 struct FsearchProfile {
     char *name;
+    char *color;
     GStrv includes;
     GStrv excludes;
 
@@ -96,10 +97,49 @@ strv_copy_non_empty(const char *const *strv) {
     return g_strv_builder_end(builder);
 }
 
+// seaborn's "muted" palette
+static const char *default_colors[] = {
+    "#4878D0", "#EE854A", "#6ACC64", "#D65F5F", "#956CB4", "#8C613C", "#DC7EC0", "#797979", "#D5BB67", "#82C6E2",
+};
+
+const char *
+fsearch_profile_get_default_color(guint idx) {
+    return default_colors[idx % G_N_ELEMENTS(default_colors)];
+}
+
+// Accepts "#RGB" / "#RRGGBB" (any case), normalizes to upper case "#RRGGBB"; NULL if invalid
+static char *
+normalize_color(const char *color) {
+    if (!color || color[0] != '#') {
+        return NULL;
+    }
+    const size_t len = strlen(color);
+    if (len != 4 && len != 7) {
+        return NULL;
+    }
+    for (size_t i = 1; i < len; i++) {
+        if (!g_ascii_isxdigit(color[i])) {
+            return NULL;
+        }
+    }
+    if (len == 4) {
+        return g_ascii_strup((char[]){'#', color[1], color[1], color[2], color[2], color[3], color[3], '\0'}, -1);
+    }
+    return g_ascii_strup(color, -1);
+}
+
 FsearchProfile *
-fsearch_profile_new(const char *name, const char *const *includes, const char *const *excludes) {
+fsearch_profile_new(const char *name,
+                    const char *const *includes,
+                    const char *const *excludes,
+                    const char *color,
+                    guint palette_idx) {
     FsearchProfile *profile = g_new0(FsearchProfile, 1);
     profile->name = g_strdup(name ? name : "");
+    profile->color = normalize_color(color);
+    if (!profile->color) {
+        profile->color = g_strdup(fsearch_profile_get_default_color(palette_idx));
+    }
     profile->includes = strv_copy_non_empty(includes);
     profile->excludes = strv_copy_non_empty(excludes);
     profile->include_rules = rules_new((const char *const *)profile->includes);
@@ -111,6 +151,7 @@ fsearch_profile_new(const char *name, const char *const *includes, const char *c
 static void
 fsearch_profile_free(FsearchProfile *profile) {
     g_clear_pointer(&profile->name, g_free);
+    g_clear_pointer(&profile->color, g_free);
     g_clear_pointer(&profile->includes, g_strfreev);
     g_clear_pointer(&profile->excludes, g_strfreev);
     g_clear_pointer(&profile->include_rules, g_array_unref);
@@ -141,6 +182,12 @@ const char *
 fsearch_profile_get_name(FsearchProfile *profile) {
     g_return_val_if_fail(profile, NULL);
     return profile->name;
+}
+
+const char *
+fsearch_profile_get_color(FsearchProfile *profile) {
+    g_return_val_if_fail(profile, NULL);
+    return profile->color;
 }
 
 const char *const *
@@ -183,7 +230,7 @@ fsearch_profile_equal(FsearchProfile *p1, FsearchProfile *p2) {
     if (!p1 || !p2) {
         return false;
     }
-    return g_strcmp0(p1->name, p2->name) == 0
+    return g_strcmp0(p1->name, p2->name) == 0 && g_strcmp0(p1->color, p2->color) == 0
         && g_strv_equal((const char *const *)p1->includes, (const char *const *)p2->includes)
         && g_strv_equal((const char *const *)p1->excludes, (const char *const *)p2->excludes);
 }

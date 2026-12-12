@@ -65,6 +65,7 @@ Style: 4-space indent, 120 columns (`.editorconfig`), GLib/GTK conventions, `GDK
   drag gesture after the drag threshold (not `gtk_drag_source_set`, which hijacked column resizing).
 - Context menu: "Open with <default text editor>" and "Copy Filepath".
 - Search profiles: display-time include/exclude path rules on top of the shared index (`fsearch_profile.c`,
-  `FsearchQuery::profile`), edited in a "Profiles" preferences tab; Shift+Tab or the button left of the search
-  entry cycles them, the first one is the default.
+  `FsearchQuery::profile`), edited in a "Profiles" preferences tab; Shift+Tab, the button left of the search
+  entry or the statusbar indicator cycles them, the first one is the default. Both indicators are colored in
+  the profile's color (default: seaborn "muted" palette).
 - Folder monitoring defaults to ON for indexed folders; build timestamp in About.

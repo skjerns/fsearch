@@ -100,3 +100,8 @@
 .include_settings_frame border {
     border-left-width: 0;
 }
+/* Fork: active search profile in the statusbar, background color set per profile */
+.fsearch-statusbar-profile-label {
+    border-radius: 8px;
+    padding: 0px 8px;
+}

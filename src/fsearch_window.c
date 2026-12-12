@@ -30,6 +30,7 @@
 #include "fsearch_listview_popup.h"
 #include "fsearch_result_view.h"
 #include "fsearch_statusbar.h"
+#include "fsearch_ui_utils.h"
 #include "fsearch_window.h"
 #include "fsearch_window_actions.h"
 #include <glib/gi18n.h>
@@ -161,11 +162,15 @@ apply_profile_config(FsearchApplicationWindow *win) {
     g_clear_pointer(&win->active_profile_name, g_free);
     if (!profile) {
         gtk_widget_hide(win->profile_button);
+        fsearch_statusbar_set_profile(FSEARCH_STATUSBAR(win->statusbar), NULL, NULL);
         return;
     }
     win->active_profile_name = g_strdup(fsearch_profile_get_name(profile));
+    const char *color = fsearch_profile_get_color(profile);
     gtk_button_set_label(GTK_BUTTON(win->profile_button), win->active_profile_name);
+    ui_utils_set_widget_color(win->profile_button, color);
     gtk_widget_show(win->profile_button);
+    fsearch_statusbar_set_profile(FSEARCH_STATUSBAR(win->statusbar), win->active_profile_name, color);
 }
 
 static void
@@ -187,7 +192,7 @@ cycle_profile(FsearchApplicationWindow *win, int delta) {
 }
 
 static void
-on_profile_button_clicked(GtkButton *button, gpointer user_data) {
+on_next_profile_activated(GSimpleAction *action, GVariant *parameter, gpointer user_data) {
     cycle_profile(FSEARCH_APPLICATION_WINDOW(user_data), 1);
 }
 
@@ -1109,11 +1114,14 @@ fsearch_application_window_init(FsearchApplicationWindow *self) {
     gtk_widget_set_margin_end(self->profile_button, 6);
     gtk_widget_set_tooltip_text(self->profile_button, _("Search profile (Shift+Tab to switch)"));
     gtk_widget_set_no_show_all(self->profile_button, TRUE);
-    g_signal_connect(self->profile_button, "clicked", G_CALLBACK(on_profile_button_clicked), self);
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(self->profile_button), "win.next_profile");
     gtk_box_pack_start(GTK_BOX(self->headerbar_box), self->profile_button, FALSE, FALSE, 0);
     gtk_box_reorder_child(GTK_BOX(self->headerbar_box), self->profile_button, 0);
 
     g_signal_connect(self, "key-press-event", G_CALLBACK(on_window_key_press_event), NULL);
+    // "win.next_profile": used by the profile button and the statusbar's profile indicator
+    const GActionEntry profile_actions[] = {{"next_profile", on_next_profile_activated}};
+    g_action_map_add_action_entries(G_ACTION_MAP(self), profile_actions, G_N_ELEMENTS(profile_actions), self);
 
     // Connected after GTK's default focus-in handler so our select-all (when
     // armed by focus_search_entry) wins over the desktop's cursor placement.

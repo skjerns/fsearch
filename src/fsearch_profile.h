@@ -15,8 +15,14 @@
 // A result is shown if it matches at least one include rule (or there are no include rules) and no exclude rule.
 typedef struct FsearchProfile FsearchProfile;
 
+// color: CSS color of the profile's indicator (e.g. "#4878D0"); NULL or empty picks the default palette color for
+// palette_idx (usually the profile's position in the list)
 FsearchProfile *
-fsearch_profile_new(const char *name, const char *const *includes, const char *const *excludes);
+fsearch_profile_new(const char *name,
+                    const char *const *includes,
+                    const char *const *excludes,
+                    const char *color,
+                    guint palette_idx);
 
 FsearchProfile *
 fsearch_profile_ref(FsearchProfile *profile);
@@ -26,6 +32,14 @@ fsearch_profile_unref(FsearchProfile *profile);
 
 const char *
 fsearch_profile_get_name(FsearchProfile *profile);
+
+// "#RRGGBB"
+const char *
+fsearch_profile_get_color(FsearchProfile *profile);
+
+// Default indicator colors (seaborn's "muted" palette), cycled by idx
+const char *
+fsearch_profile_get_default_color(guint idx);
 
 // NULL terminated, as entered by the user (unexpanded)
 const char *const *

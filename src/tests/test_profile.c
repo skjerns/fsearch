@@ -12,7 +12,7 @@ static void
 test_profile_folder_rules(void) {
     const char *includes[] = {"/home/me/Nextcloud/", "/data", NULL};
     const char *excludes[] = {"/home/me/Nextcloud/.cache", NULL};
-    g_autoptr(FsearchProfile) p = fsearch_profile_new("user", includes, excludes);
+    g_autoptr(FsearchProfile) p = fsearch_profile_new("user", includes, excludes, NULL, 0);
 
     g_assert_false(fsearch_profile_matches_everything(p));
     g_assert_true(fsearch_profile_match_path(p, "/home/me/Nextcloud"));
@@ -32,12 +32,12 @@ test_profile_folder_rules(void) {
 static void
 test_profile_exclude_only_and_globs(void) {
     const char *excludes[] = {"  ", "*/node_modules/*", "~/.cache", "/", NULL};
-    g_autoptr(FsearchProfile) root_excluded = fsearch_profile_new("nothing", NULL, excludes);
+    g_autoptr(FsearchProfile) root_excluded = fsearch_profile_new("nothing", NULL, excludes, NULL, 0);
     // "/" excludes everything
     g_assert_false(fsearch_profile_match_path(root_excluded, "/etc/passwd"));
 
     const char *excludes_2[] = {"*/node_modules/*", "~/.cache", "*.tmp", NULL};
-    g_autoptr(FsearchProfile) p = fsearch_profile_new("extended", NULL, excludes_2);
+    g_autoptr(FsearchProfile) p = fsearch_profile_new("extended", NULL, excludes_2, NULL, 0);
     g_autofree char *home_cache_file = g_build_filename(g_get_home_dir(), ".cache", "vivaldi", "f", NULL);
     g_autofree char *home_file = g_build_filename(g_get_home_dir(), "notes.txt", NULL);
 
@@ -49,7 +49,7 @@ test_profile_exclude_only_and_globs(void) {
 
     // Empty / whitespace-only rules are dropped
     const char *blank[] = {"", "   ", NULL};
-    g_autoptr(FsearchProfile) all = fsearch_profile_new("all", blank, blank);
+    g_autoptr(FsearchProfile) all = fsearch_profile_new("all", blank, blank, NULL, 0);
     g_assert_true(fsearch_profile_matches_everything(all));
     g_assert_null(fsearch_profile_get_includes(all)[0]);
     g_assert_true(fsearch_profile_match_path(all, "/anything"));
@@ -61,19 +61,39 @@ test_profile_equal(void) {
     const char *b[] = {"/b", NULL};
     g_autoptr(GPtrArray) p1 = fsearch_profiles_new();
     g_autoptr(GPtrArray) p2 = fsearch_profiles_new();
-    g_ptr_array_add(p1, fsearch_profile_new("x", a, NULL));
-    g_ptr_array_add(p2, fsearch_profile_new("x", a, NULL));
+    g_ptr_array_add(p1, fsearch_profile_new("x", a, NULL, NULL, 0));
+    g_ptr_array_add(p2, fsearch_profile_new("x", a, NULL, NULL, 0));
     g_assert_true(fsearch_profiles_equal(p1, p2));
 
     g_autoptr(GPtrArray) p3 = fsearch_profiles_copy(p1);
     g_assert_true(fsearch_profiles_equal(p1, p3));
 
-    g_ptr_array_add(p2, fsearch_profile_new("y", b, NULL));
+    g_ptr_array_add(p2, fsearch_profile_new("y", b, NULL, NULL, 0));
     g_assert_false(fsearch_profiles_equal(p1, p2));
 
     // NULL and an empty list are both "no profiles"
     g_autoptr(GPtrArray) empty = fsearch_profiles_new();
     g_assert_true(fsearch_profiles_equal(NULL, empty));
+}
+
+static void
+test_profile_color(void) {
+    g_autoptr(FsearchProfile) explicit_color = fsearch_profile_new("a", NULL, NULL, "#12abEF", 0);
+    g_assert_cmpstr(fsearch_profile_get_color(explicit_color), ==, "#12ABEF");
+
+    g_autoptr(FsearchProfile) short_color = fsearch_profile_new("b", NULL, NULL, "#1aF", 0);
+    g_assert_cmpstr(fsearch_profile_get_color(short_color), ==, "#11AAFF");
+
+    // Missing or invalid colors fall back to the default palette, by index
+    g_autoptr(FsearchProfile) no_color = fsearch_profile_new("c", NULL, NULL, NULL, 1);
+    g_assert_cmpstr(fsearch_profile_get_color(no_color), ==, fsearch_profile_get_default_color(1));
+    g_autoptr(FsearchProfile) bad_color = fsearch_profile_new("d", NULL, NULL, "#12345G", 2);
+    g_assert_cmpstr(fsearch_profile_get_color(bad_color), ==, fsearch_profile_get_default_color(2));
+    g_assert_cmpstr(fsearch_profile_get_default_color(0), ==, fsearch_profile_get_default_color(10));
+
+    // The color is part of the profile's identity (a change must be saved / applied)
+    g_autoptr(FsearchProfile) other_color = fsearch_profile_new("a", NULL, NULL, "#000000", 0);
+    g_assert_false(fsearch_profile_equal(explicit_color, other_color));
 }
 
 static bool
@@ -97,8 +117,8 @@ test_query_with_profile(void) {
 
     FsearchFilterManager *filters = fsearch_filter_manager_new_with_defaults();
     const char *includes[] = {"/home/Nextcloud", NULL};
-    g_autoptr(FsearchProfile) user = fsearch_profile_new("user", includes, NULL);
-    g_autoptr(FsearchProfile) all = fsearch_profile_new("all", NULL, NULL);
+    g_autoptr(FsearchProfile) user = fsearch_profile_new("user", includes, NULL, NULL, 0);
+    g_autoptr(FsearchProfile) all = fsearch_profile_new("all", NULL, NULL, NULL, 0);
 
     g_autoptr(FsearchQuery) q_all = fsearch_query_new("report", NULL, filters, 0, "test");
     fsearch_query_set_profile(q_all, all);
@@ -134,6 +154,7 @@ main(int argc, char **argv) {
     g_test_add_func("/FSearch/profile/folder_rules", test_profile_folder_rules);
     g_test_add_func("/FSearch/profile/exclude_only_and_globs", test_profile_exclude_only_and_globs);
     g_test_add_func("/FSearch/profile/equal", test_profile_equal);
+    g_test_add_func("/FSearch/profile/color", test_profile_color);
     g_test_add_func("/FSearch/profile/query", test_query_with_profile);
     return g_test_run();
 }

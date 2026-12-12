@@ -29,3 +29,8 @@ ui_utils_run_gtk_dialog_async(GtkWidget *parent,
                               GCallback response_cb,
                               gpointer response_cb_data,
                               GDestroyNotify response_cb_data_free);
+
+// Fork: paints the widget's background in css_color ("#RRGGBB") with a readable text color on top, e.g. for the
+// search profile indicators. Calling it again replaces the color, NULL removes it.
+void
+ui_utils_set_widget_color(GtkWidget *widget, const char *css_color);

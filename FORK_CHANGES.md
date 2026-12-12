@@ -195,13 +195,22 @@ only filter what is shown.
   close to upstream). `fsearch_query_match()` checks it *after* the normal query (it needs the full path), and
   `fsearch_query_matches_everything()` returns false when a profile has rules, so empty queries don't take the
   match-all shortcut.
+- Each profile has a color (`#RRGGBB`); missing/invalid colors fall back to seaborn's "muted" palette by list
+  position (`fsearch_profile_get_default_color()`).
 - Config: `GPtrArray *profiles` in `FsearchConfig`, `[Profiles]` group with `profile_N_name`,
-  `profile_N_include`, `profile_N_exclude` (string lists, N from 1). Compared in `config_cmp` (search change).
+  `profile_N_include`, `profile_N_exclude` (string lists), `profile_N_color` (N from 1). Compared in
+  `config_cmp` (search change).
 - Window (`src/fsearch_window.c`): `active_profile_name` (falls back to the first = default profile),
-  `profile_button` left of the search entry (shows the name, click cycles), window `key-press-event` handler
-  turns Shift+Tab (`GDK_KEY_ISO_Left_Tab`) into "next profile" when at least two profiles exist.
+  `profile_button` left of the search entry (shows the name in the profile color), window `key-press-event`
+  handler turns Shift+Tab (`GDK_KEY_ISO_Left_Tab`) into "next profile" when at least two profiles exist.
+  `win.next_profile` action, used by the button and the statusbar indicator.
+- Statusbar (`src/fsearch_statusbar.c`): color-coded profile label (built in code, appended to
+  `statusbar_search_flags_box`, CSS class `fsearch-statusbar-profile-label` in `shared.css`), click switches,
+  `fsearch_statusbar_set_profile()`. Colors are applied with `ui_utils_set_widget_color()`
+  (`src/fsearch_ui_utils.c`): per-widget CSS provider, text black or white by luminance.
 - Preferences: "Profiles" notebook page (`fsearch_profile_preferences_widget`): list with add/remove/up/down
-  (order = cycle order, first = default), name entry, one rule per line text views with "Add Folder…".
+  (order = cycle order, first = default), color swatch per row, name entry + color button (new profiles get the
+  first unused palette color), one rule per line text views with "Add Folder…".
 
 ---
 

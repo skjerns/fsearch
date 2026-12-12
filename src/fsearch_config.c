@@ -613,10 +613,16 @@ config_load_profiles(GKeyFile *key_file) {
         if (!name) {
             break;
         }
+        g_autofree char *color_key = g_strdup_printf("profile_%u_color", i);
         g_auto(GStrv) includes = g_key_file_get_string_list(key_file, PROFILES_GROUP, include_key, NULL, NULL);
         g_auto(GStrv) excludes = g_key_file_get_string_list(key_file, PROFILES_GROUP, exclude_key, NULL, NULL);
+        g_autofree char *color = g_key_file_get_string(key_file, PROFILES_GROUP, color_key, NULL);
         g_ptr_array_add(profiles,
-                        fsearch_profile_new(name, (const char *const *)includes, (const char *const *)excludes));
+                        fsearch_profile_new(name,
+                                            (const char *const *)includes,
+                                            (const char *const *)excludes,
+                                            color,
+                                            profiles->len));
     }
     return profiles;
 }
@@ -631,7 +637,9 @@ config_save_profiles(GKeyFile *key_file, GPtrArray *profiles) {
 
         const char *const *includes = fsearch_profile_get_includes(profile);
         const char *const *excludes = fsearch_profile_get_excludes(profile);
+        g_autofree char *color_key = g_strdup_printf("profile_%u_color", i + 1);
         g_key_file_set_string(key_file, PROFILES_GROUP, name_key, fsearch_profile_get_name(profile));
+        g_key_file_set_string(key_file, PROFILES_GROUP, color_key, fsearch_profile_get_color(profile));
         g_key_file_set_string_list(key_file, PROFILES_GROUP, include_key, includes, g_strv_length((GStrv)includes));
         g_key_file_set_string_list(key_file, PROFILES_GROUP, exclude_key, excludes, g_strv_length((GStrv)excludes));
     }

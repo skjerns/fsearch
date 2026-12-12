@@ -18,6 +18,7 @@ struct _FsearchProfilePreferencesWidget {
 
     GtkWidget *editor;
     GtkWidget *name_entry;
+    GtkWidget *color_button;
     GtkTextBuffer *include_buffer;
     GtkTextBuffer *exclude_buffer;
 
@@ -25,7 +26,7 @@ struct _FsearchProfilePreferencesWidget {
     bool loading;
 };
 
-enum { COL_NAME, COL_INCLUDES, COL_EXCLUDES, NUM_COLS };
+enum { COL_NAME, COL_INCLUDES, COL_EXCLUDES, COL_COLOR, NUM_COLS };
 
 G_DEFINE_FINAL_TYPE(FsearchProfilePreferencesWidget, fsearch_profile_preferences_widget, GTK_TYPE_BOX)
 
@@ -65,6 +66,7 @@ on_selection_changed(GtkTreeSelection *selection, gpointer user_data) {
     g_autofree char *name = NULL;
     g_autofree char *includes = NULL;
     g_autofree char *excludes = NULL;
+    g_autofree char *color = NULL;
     if (get_selected(self, &iter)) {
         gtk_tree_model_get(GTK_TREE_MODEL(self->model),
                            &iter,
@@ -74,10 +76,17 @@ on_selection_changed(GtkTreeSelection *selection, gpointer user_data) {
                            &includes,
                            COL_EXCLUDES,
                            &excludes,
+                           COL_COLOR,
+                           &color,
                            -1);
     }
     self->loading = true;
     gtk_entry_set_text(GTK_ENTRY(self->name_entry), name ? name : "");
+    GdkRGBA rgba = {0.5, 0.5, 0.5, 1.0};
+    if (color) {
+        gdk_rgba_parse(&rgba, color);
+    }
+    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(self->color_button), &rgba);
     gtk_text_buffer_set_text(self->include_buffer, includes ? includes : "", -1);
     gtk_text_buffer_set_text(self->exclude_buffer, excludes ? excludes : "", -1);
     self->loading = false;
@@ -92,6 +101,44 @@ on_name_changed(GtkEditable *editable, gpointer user_data) {
         return;
     }
     gtk_list_store_set(self->model, &iter, COL_NAME, gtk_entry_get_text(GTK_ENTRY(self->name_entry)), -1);
+}
+
+static void
+on_color_set(GtkColorButton *button, gpointer user_data) {
+    FsearchProfilePreferencesWidget *self = user_data;
+    GtkTreeIter iter;
+    if (self->loading || !get_selected(self, &iter)) {
+        return;
+    }
+    GdkRGBA rgba;
+    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(button), &rgba);
+    g_autofree char *color = g_strdup_printf("#%02X%02X%02X",
+                                             (guint)(rgba.red * 255 + 0.5),
+                                             (guint)(rgba.green * 255 + 0.5),
+                                             (guint)(rgba.blue * 255 + 0.5));
+    gtk_list_store_set(self->model, &iter, COL_COLOR, color, -1);
+}
+
+static const char *
+unused_default_color(FsearchProfilePreferencesWidget *self) {
+    GtkTreeModel *model = GTK_TREE_MODEL(self->model);
+    const guint n = (guint)gtk_tree_model_iter_n_children(model, NULL);
+    // First palette color no profile uses yet, otherwise continue the cycle
+    for (guint i = 0; i < 10; i++) {
+        const char *candidate = fsearch_profile_get_default_color(i);
+        bool used = false;
+        GtkTreeIter iter;
+        for (gboolean valid = gtk_tree_model_get_iter_first(model, &iter); valid && !used;
+             valid = gtk_tree_model_iter_next(model, &iter)) {
+            g_autofree char *c = NULL;
+            gtk_tree_model_get(model, &iter, COL_COLOR, &c, -1);
+            used = g_ascii_strcasecmp(c ? c : "", candidate) == 0;
+        }
+        if (!used) {
+            return candidate;
+        }
+    }
+    return fsearch_profile_get_default_color(n);
 }
 
 static void
@@ -135,7 +182,18 @@ on_add_clicked(GtkButton *button, gpointer user_data) {
         }
     }
     GtkTreeIter iter;
-    gtk_list_store_insert_with_values(self->model, &iter, -1, COL_NAME, name, COL_INCLUDES, "", COL_EXCLUDES, "", -1);
+    gtk_list_store_insert_with_values(self->model,
+                                      &iter,
+                                      -1,
+                                      COL_NAME,
+                                      name,
+                                      COL_INCLUDES,
+                                      "",
+                                      COL_EXCLUDES,
+                                      "",
+                                      COL_COLOR,
+                                      unused_default_color(self),
+                                      -1);
     gtk_tree_selection_select_iter(self->selection, &iter);
     gtk_widget_grab_focus(self->name_entry);
 }
@@ -273,8 +331,8 @@ fsearch_profile_preferences_widget_init(FsearchProfilePreferencesWidget *self) {
 
     GtkWidget *intro = gtk_label_new(
         _("Profiles only change which results are shown, the index stays the same. Press Shift+Tab in the main "
-          "window (or click the profile button next to the search field) to switch to the next profile. The first "
-          "profile is the default one."));
+          "window (or click the profile indicator next to the search field or in the status bar) to switch to the "
+          "next profile. The first profile is the default one."));
     gtk_label_set_line_wrap(GTK_LABEL(intro), TRUE);
     gtk_label_set_xalign(GTK_LABEL(intro), 0.0f);
     gtk_label_set_max_width_chars(GTK_LABEL(intro), 60);
@@ -287,11 +345,19 @@ fsearch_profile_preferences_widget_init(FsearchProfilePreferencesWidget *self) {
     GtkWidget *list_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_pack_start(GTK_BOX(content), list_box, FALSE, TRUE, 0);
 
-    self->model = gtk_list_store_new(NUM_COLS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+    self->model = gtk_list_store_new(NUM_COLS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
     self->list = GTK_TREE_VIEW(gtk_tree_view_new_with_model(GTK_TREE_MODEL(self->model)));
-    gtk_tree_view_append_column(
-        self->list,
-        gtk_tree_view_column_new_with_attributes(_("Profile"), gtk_cell_renderer_text_new(), "text", COL_NAME, NULL));
+    GtkTreeViewColumn *column = gtk_tree_view_column_new();
+    gtk_tree_view_column_set_title(column, _("Profile"));
+    // Color swatch in front of the name
+    GtkCellRenderer *swatch = gtk_cell_renderer_text_new();
+    g_object_set(swatch, "text", "\u25CF", NULL);
+    gtk_tree_view_column_pack_start(column, swatch, FALSE);
+    gtk_tree_view_column_add_attribute(column, swatch, "foreground", COL_COLOR);
+    GtkCellRenderer *name_renderer = gtk_cell_renderer_text_new();
+    gtk_tree_view_column_pack_start(column, name_renderer, TRUE);
+    gtk_tree_view_column_add_attribute(column, name_renderer, "text", COL_NAME);
+    gtk_tree_view_append_column(self->list, column);
     self->selection = gtk_tree_view_get_selection(self->list);
     gtk_tree_selection_set_mode(self->selection, GTK_SELECTION_BROWSE);
     g_signal_connect(self->selection, "changed", G_CALLBACK(on_selection_changed), self);
@@ -328,6 +394,12 @@ fsearch_profile_preferences_widget_init(FsearchProfilePreferencesWidget *self) {
     self->name_entry = gtk_entry_new();
     g_signal_connect(self->name_entry, "changed", G_CALLBACK(on_name_changed), self);
     gtk_box_pack_start(GTK_BOX(name_box), self->name_entry, TRUE, TRUE, 0);
+    self->color_button = gtk_color_button_new();
+    gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(self->color_button), FALSE);
+    gtk_color_button_set_title(GTK_COLOR_BUTTON(self->color_button), _("Profile color"));
+    gtk_widget_set_tooltip_text(self->color_button, _("Color of the profile indicator"));
+    g_signal_connect(self->color_button, "color-set", G_CALLBACK(on_color_set), self);
+    gtk_box_pack_start(GTK_BOX(name_box), self->color_button, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(self->editor), name_box, FALSE, FALSE, 0);
 
     gtk_box_pack_start(
@@ -386,6 +458,8 @@ fsearch_profile_preferences_widget_new(GPtrArray *profiles) {
                                           includes,
                                           COL_EXCLUDES,
                                           excludes,
+                                          COL_COLOR,
+                                          fsearch_profile_get_color(profile),
                                           -1);
     }
     GtkTreeIter first;
@@ -410,7 +484,18 @@ fsearch_profile_preferences_widget_get_profiles(FsearchProfilePreferencesWidget 
         g_autofree char *name = NULL;
         g_autofree char *includes = NULL;
         g_autofree char *excludes = NULL;
-        gtk_tree_model_get(model, &iter, COL_NAME, &name, COL_INCLUDES, &includes, COL_EXCLUDES, &excludes, -1);
+        g_autofree char *color = NULL;
+        gtk_tree_model_get(model,
+                           &iter,
+                           COL_NAME,
+                           &name,
+                           COL_INCLUDES,
+                           &includes,
+                           COL_EXCLUDES,
+                           &excludes,
+                           COL_COLOR,
+                           &color,
+                           -1);
 
         // The window remembers the active profile by name, so names must be non-empty and unique
         g_autofree char *base_name = g_strstrip(g_strdup(name ? name : ""));
@@ -430,7 +515,9 @@ fsearch_profile_preferences_widget_get_profiles(FsearchProfilePreferencesWidget 
         g_ptr_array_add(profiles,
                         fsearch_profile_new(unique_name,
                                             (const char *const *)include_lines,
-                                            (const char *const *)exclude_lines));
+                                            (const char *const *)exclude_lines,
+                                            color,
+                                            profiles->len));
     }
     return profiles;
 }

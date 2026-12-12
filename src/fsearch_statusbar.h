@@ -50,6 +50,10 @@ fsearch_statusbar_set_revealer_visibility(FsearchStatusbar *sb, FsearchStatusbar
 void
 fsearch_statusbar_set_filter(FsearchStatusbar *sb, const char *filter_name);
 
+// Fork: shows the active search profile in its color; name NULL hides the indicator
+void
+fsearch_statusbar_set_profile(FsearchStatusbar *sb, const char *name, const char *color);
+
 void
 fsearch_statusbar_set_database_index_text(FsearchStatusbar *sb, const char *text);
 

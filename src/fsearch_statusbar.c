@@ -3,6 +3,7 @@
 #include "fsearch_statusbar.h"
 #include "fsearch.h"
 #include "fsearch_database_info.h"
+#include "fsearch_ui_utils.h"
 
 #include <glib/gi18n.h>
 
@@ -34,6 +35,11 @@ struct _FsearchStatusbar {
     GtkWidget *statusbar_selection_revealer;
     GtkWidget *statusbar_smart_case_revealer;
     GtkWidget *statusbar_smart_path_revealer;
+    GtkWidget *statusbar_search_flags_box;
+
+    // Fork: active search profile, color coded
+    GtkWidget *statusbar_profile_box;
+    GtkWidget *statusbar_profile_label;
 
     guint statusbar_timeout_id;
 };
@@ -127,6 +133,17 @@ void
 fsearch_statusbar_set_filter(FsearchStatusbar *sb, const char *filter_name) {
     gtk_label_set_text(GTK_LABEL(sb->statusbar_search_filter_label), filter_name);
     gtk_revealer_set_reveal_child(GTK_REVEALER(sb->statusbar_search_filter_revealer), filter_name ? TRUE : FALSE);
+}
+
+void
+fsearch_statusbar_set_profile(FsearchStatusbar *sb, const char *name, const char *color) {
+    if (!name) {
+        gtk_widget_hide(sb->statusbar_profile_box);
+        return;
+    }
+    gtk_label_set_text(GTK_LABEL(sb->statusbar_profile_label), name);
+    ui_utils_set_widget_color(sb->statusbar_profile_label, color);
+    gtk_widget_show(sb->statusbar_profile_box);
 }
 
 void
@@ -281,6 +298,46 @@ on_search_filter_label_button_press_event(GtkWidget *widget, GdkEvent *event, gp
 }
 
 static gboolean
+on_profile_label_button_press_event(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
+    guint button;
+    gdk_event_get_button(event, &button);
+    if (button != GDK_BUTTON_PRIMARY || gdk_event_get_event_type(event) != GDK_BUTTON_PRESS) {
+        return FALSE;
+    }
+    GActionGroup *group = gtk_widget_get_action_group(widget, "win");
+    if (group) {
+        g_action_group_activate_action(group, "next_profile", NULL);
+    }
+    return TRUE;
+}
+
+static void
+statusbar_init_profile_indicator(FsearchStatusbar *self) {
+    self->statusbar_profile_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_margin_end(self->statusbar_profile_box, 6);
+    gtk_box_pack_start(GTK_BOX(self->statusbar_profile_box),
+                       gtk_separator_new(GTK_ORIENTATION_VERTICAL),
+                       FALSE,
+                       TRUE,
+                       0);
+
+    GtkWidget *event_box = gtk_event_box_new();
+    gtk_widget_set_tooltip_text(event_box, _("Search profile (click or Shift+Tab to switch)"));
+    g_signal_connect(event_box, "button-press-event", G_CALLBACK(on_profile_label_button_press_event), self);
+    self->statusbar_profile_label = gtk_label_new(NULL);
+    gtk_widget_set_valign(self->statusbar_profile_label, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(self->statusbar_profile_label),
+                                "fsearch-statusbar-profile-label");
+    gtk_container_add(GTK_CONTAINER(event_box), self->statusbar_profile_label);
+    gtk_box_pack_start(GTK_BOX(self->statusbar_profile_box), event_box, FALSE, TRUE, 0);
+
+    gtk_widget_show_all(self->statusbar_profile_box);
+    gtk_widget_set_no_show_all(self->statusbar_profile_box, TRUE);
+    gtk_widget_hide(self->statusbar_profile_box);
+    gtk_box_pack_start(GTK_BOX(self->statusbar_search_flags_box), self->statusbar_profile_box, FALSE, TRUE, 0);
+}
+
+static gboolean
 on_search_mode_label_button_press_event(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
     return toggle_action_on_2button_press(event, "search_mode", widget);
 }
@@ -300,6 +357,7 @@ fsearch_statusbar_init(FsearchStatusbar *self) {
     g_assert(FSEARCH_IS_STATUSBAR(self));
 
     gtk_widget_init_template(GTK_WIDGET(self));
+    statusbar_init_profile_indicator(self);
 
     FsearchApplication *app = FSEARCH_APPLICATION_DEFAULT;
     switch (fsearch_application_get_db_state(app)) {
@@ -356,6 +414,7 @@ fsearch_statusbar_class_init(FsearchStatusbarClass *klass) {
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_selection_revealer);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_smart_case_revealer);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_smart_path_revealer);
+    gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_search_flags_box);
 
     gtk_widget_class_bind_template_callback(widget_class, on_match_case_label_button_press_event);
     gtk_widget_class_bind_template_callback(widget_class, on_search_filter_label_button_press_event);
